@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>استوديو صوتك</title>
-<meta name="claude:search" content="تطبيق ويب لتسجيل التعليق الصوتي على فيديو من الموبايل. تفتح فيديو، تبطّئه إذا تريد، تسجل صوتك فوقه وهو شغال، تضيف مؤثرات للصوت مثل الاستوديو والمذيع والقاعة والصدى والراديو، وتضيف أصوات قصيرة مثل ووش ودنگ، ثم تحفظ الفيديو النهائي أو صوتك بس. واجهة عربية بخلفية دافئة وزر تسجيل أحمر وخط زمني تحت الفيديو، مثل استوديو تعليق صوتي أو محرر فيديو بسيط.">
+<meta name="claude:search" content="تطبيق ويب لتسجيل التعليق الصوتي على فيديو من الموبايل. تفتح فيديو، تبطّئه إذا تريد، تسجل صوتك فوقه وهو شغال، تضيف مؤثرات للصوت مثل التنظيف والصدى والقاعة والروبوت والراديو، وتضيف أصوات قصيرة مثل ووش ودنگ، ثم تحفظ الفيديو النهائي أو صوتك بس. واجهة عربية بخلفية دافئة وزر تسجيل أحمر وخط زمني تحت الفيديو، مثل استوديو تعليق صوتي أو محرر فيديو بسيط.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#e5383b">
 <link rel="icon" href="icon-192.png" sizes="192x192">
@@ -159,12 +159,6 @@ video{max-height:48vh}
       <div class="chips scroll" id="speed" aria-label="سرعة الفيديو"></div>
       <div class="lbl">مؤثر صوتك</div>
       <div class="chips scroll" id="fx" aria-label="مؤثر صوتك"></div>
-      <div class="row"><label for="vK">قوة المؤثر</label><input type="range" id="vK" min="0" max="100" value="60"><output id="oK">60%</output></div>
-      <div class="checks">
-        <label class="chk"><input type="checkbox" id="enh" checked> تحسين الصوت</label>
-        <label class="chk"><input type="checkbox" id="clean" checked> شيل الضوضاء بين الكلام</label>
-        <button id="tryFx" disabled>جرّب المؤثر على آخر تسجيل</button>
-      </div>
       <div class="row"><label for="vVoice">صوتك</label><input type="range" id="vVoice" min="0" max="200" value="110"><output id="oVoice">110%</output></div>
       <div class="row"><label for="vOrig">صوت الفيديو</label><input type="range" id="vOrig" min="0" max="100" value="35"><output id="oOrig">35%</output></div>
       <div class="checks">
@@ -225,10 +219,10 @@ const appHTML=(()=>{const c=document.documentElement.cloneNode(true);c.removeAtt
   return "<!DOCTYPE html>\n"+c.outerHTML})();
 const $=id=>document.getElementById(id);
 const vid=$('vid'),tl=$('tl');
-const S={rate:1,clips:[],sfx:[],fx:'studio',dur:0,ctx:null,master:null,vGain:null,live:[],recording:false,exporting:false,stream:null,mr:null};
+const S={rate:1,clips:[],sfx:[],fx:'clean',dur:0,ctx:null,master:null,vGain:null,live:[],recording:false,exporting:false,stream:null,mr:null};
 let nid=1;
 
-const FX=[['none','بدون'],['warm','دافي رنّان'],['studio','استوديو'],['announcer','مذيع'],['deep','صوت عميق'],['room','غرفة'],['hall','قاعة'],['echo','صدى'],['radio','راديو'],['phone','تلفون'],['robot','روبوت'],['kid','صوت مضحك']];
+const FX=[['none','طبيعي'],['clean','تنظيف'],['echo','صدى'],['hall','قاعة'],['robot','روبوت'],['radio','راديو'],['phone','تلفون']];
 const SPEEDS=[1,.75,.5,.25];
 const SFX=[
  ['whoosh','ووش','<path d="M3 14c5-6 13-6 20 0M6 19c4-3 9-3 14 0" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>'],
@@ -255,7 +249,6 @@ function ensureCtx(){
     S.vGain=S.ctx.createGain();S.vGain.connect(S.master);
     try{S.ctx.createMediaElementSource(vid).connect(S.vGain)}catch(e){}
     applyOrig();
-    loadWk(S.ctx).then(()=>refreshLive());
   }
   if(S.ctx.state==='suspended')S.ctx.resume().catch(()=>{});
   return S.ctx;
@@ -280,99 +273,30 @@ function makeSfx(ctx,type){
   let mx=0;for(let i=0;i<n;i++)mx=Math.max(mx,Math.abs(d[i]));if(mx>0)for(let i=0;i<n;i++)d[i]*=.85/mx;
   return sfxBufs[key]=b;
 }
-const WK_SRC=`
-class Gate extends AudioWorkletProcessor{
- static get parameterDescriptors(){return[{name:'thr',defaultValue:-46,automationRate:'k-rate'}]}
- constructor(){super();this.env=0;this.g=1;this.hold=0;this.alive=true;this.port.onmessage=()=>{this.alive=false}}
- process(i,o,p){const inp=i[0]&&i[0][0],out=o[0]&&o[0][0];if(!out)return this.alive;
-  const sr=sampleRate,thr=Math.pow(10,p.thr[0]/20),aE=Math.exp(-1/(sr*.004)),rE=Math.exp(-1/(sr*.04)),aG=Math.exp(-1/(sr*.003)),rG=Math.exp(-1/(sr*.12)),H=sr*.12;
-  for(let n=0;n<out.length;n++){const x=inp?inp[n]:0,a=Math.abs(x);
-   this.env=a>this.env?aE*this.env+(1-aE)*a:rE*this.env+(1-rE)*a;
-   let t;if(this.env>thr){t=1;this.hold=H}else if(this.hold>0){t=1;this.hold--}else{const r=this.env/thr;t=Math.max(.08,r*r)}
-   this.g=t>this.g?aG*this.g+(1-aG)*t:rG*this.g+(1-rG)*t;out[n]=x*this.g}
-  for(let c=1;c<o[0].length;c++)o[0][c].set(out);return this.alive}}
-class Pitch extends AudioWorkletProcessor{
- static get parameterDescriptors(){return[{name:'semi',defaultValue:0,automationRate:'k-rate'}]}
- constructor(){super();this.N=16384;this.b=new Float32Array(this.N);this.w=0;this.ph=0;this.alive=true;this.port.onmessage=()=>{this.alive=false}}
- process(i,o,p){const inp=i[0]&&i[0][0],out=o[0]&&o[0][0];if(!out)return this.alive;
-  const r=Math.pow(2,p.semi[0]/12),W=Math.floor(sampleRate*.05),N=this.N,b=this.b,inc=(1-r)/W;
-  for(let n=0;n<out.length;n++){b[this.w]=inp?inp[n]:0;this.ph+=inc;if(this.ph>=1)this.ph-=1;if(this.ph<0)this.ph+=1;
-   let y=0;for(let k=0;k<2;k++){const f=(this.ph+k*.5)%1,d=f*W+3;let rp=this.w-d;if(rp<0)rp+=N;const i0=rp|0,fr=rp-i0,s=b[i0]*(1-fr)+b[(i0+1)%N]*fr,wv=Math.sin(Math.PI*f);y+=s*wv*wv}
-   out[n]=y;this.w=(this.w+1)%N}
-  for(let c=1;c<o[0].length;c++)o[0][c].set(out);return this.alive}}
-registerProcessor('vs-gate',Gate);registerProcessor('vs-pitch',Pitch);`;
-const WK_URL=URL.createObjectURL(new Blob([WK_SRC],{type:'application/javascript'}));
-const wkOK=new WeakMap();
-function loadWk(ctx){if(wkOK.has(ctx))return wkOK.get(ctx);
-  const p=(ctx.audioWorklet?ctx.audioWorklet.addModule(WK_URL).then(()=>true,()=>false):Promise.resolve(false)).then(v=>{wkOK.set(ctx,v);return v});
-  wkOK.set(ctx,p);return p}
-const irCache=new WeakMap();
-function makeIR(ctx,sec,pre,bright){
-  let m=irCache.get(ctx);if(!m)irCache.set(ctx,m=new Map());const key=sec+'|'+pre+'|'+bright;if(m.has(key))return m.get(key);
-  const sr=ctx.sampleRate,n=Math.floor(sr*(sec+pre)),b=ctx.createBuffer(2,n,sr),P=Math.floor(sr*pre);
-  for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0,e2=0;
-    for(let k=0;k<10;k++){const t=P+Math.floor(sr*(.004+Math.random()*.07));if(t<n)d[t]+=(Math.random()*.7+.3)*(Math.random()<.5?-1:1)*(1-k/12)}
-    for(let i=P;i<n;i++){const t=(i-P)/sr,u=t/sec,amp=Math.exp(-6.9*t/sec)*Math.min(1,t/.012);
-      const a=bright*(1-.85*u);lp+=a*(noise()-lp);d[i]+=lp*amp*.9}
-    for(let i=0;i<n;i++)e2+=d[i]*d[i];const g=1/Math.sqrt(e2/ (sr*.25)+1e-9);for(let i=0;i<n;i++)d[i]*=g*.5}
-  m.set(key,b);return b}
-/* tone match to the reference clip (measured third-octave curve, dB rel. 1 kHz band) */
-const MB=[80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500];
-const MREF=[-7.8,.6,5.9,2.8,.9,5.6,4.2,-1.1,1.7,0,-.1,-3.1,-2.5,-3.8,-2.4,-2.2,-7.2,-12.5,-16.5,-17.6,-20,-24.2,-29.4];
-/* fallback when no recording yet: typical phone-mic speech curve, so the gains equal ref minus typical */
-const MTYP=[-6,-2,3,4,4,4,3,2,1,1,0,-1,-2,-3,-4,-5,-6,-7,-9,-11,-13,-16,-20];
-function fftPow(re){const n=re.length,im=new Float64Array(n);
-  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const t=re[i];re[i]=re[j];re[j]=t}}
-  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);
-    for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const ur=re[i+k],ui=im[i+k],xr=re[i+k+len/2],xi=im[i+k+len/2],vr=xr*cr-xi*ci,vi=xr*ci+xi*cr;
-      re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}
-  const p=new Float64Array(n/2+1);for(let i=0;i<=n/2;i++)p[i]=re[i]*re[i]+im[i]*im[i];return p}
-function bandCurve(bufs){const N=4096,win=new Float64Array(N);for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/(N-1));
-  let acc=null,sr=48000,frames=0;
-  for(const b of bufs){sr=b.sampleRate;const d=b.getChannelData(0);let mx=0;const rms=[];
-    for(let i=0;i+N<=d.length;i+=N/2){let e=0;for(let j=0;j<N;j++)e+=d[i+j]*d[i+j];const r=Math.sqrt(e/N);rms.push(r);mx=Math.max(mx,r)}
-    let fi=0;for(let i=0;i+N<=d.length;i+=N/2,fi++){if(rms[fi]<mx*.03||frames>400)continue;const re=new Float64Array(N);for(let j=0;j<N;j++)re[j]=d[i+j]*win[j];
-      const p=fftPow(re);if(!acc)acc=new Float64Array(p.length);for(let j=0;j<p.length;j++)acc[j]+=p[j];frames++}}
-  if(!acc||frames<4)return null;
-  const hz=sr/N,band=f=>{let e=0;const lo=f/2**(1/6),hi=f*2**(1/6);for(let j=Math.ceil(lo/hz);j<hi/hz&&j<acc.length;j++)e+=acc[j];return e};
-  const e1=band(800)+band(1000)+band(1250);return MB.map(f=>10*Math.log10(band(f)/e1*3+1e-12))}
-function matchGains(){const key=S.clips.map(c=>c.id).join(',');if(S.mg&&S.mg.key===key)return S.mg.g;
-  const user=bandCurve(S.clips.map(c=>c.buf))||MTYP;let g=MB.map((f,i)=>MREF[i]-user[i]);
-  g=g.map((v,i)=>.25*(g[i-1]??v)+.5*v+.25*(g[i+1]??v));const at1k=g[MB.indexOf(1000)];g=g.map(v=>Math.max(-10,Math.min(9,v-at1k)));
-  S.mg={key,g,measured:user!==MTYP};return g}
-const fxK=()=>+$('vK').value/100;
+function impulse(ctx,sec,decay){const sr=ctx.sampleRate,n=Math.floor(sr*sec),b=ctx.createBuffer(2,n,sr);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=noise()*Math.pow(1-i/n,decay)}return b}
+/* builds the voice effect chain; returns input node, connects to out */
 function fxChain(ctx,out,fx,keep=[]){
-  const k=fxK(),wk=wkOK.get(ctx)===true,inp=ctx.createGain();let cur=inp;
-  const B=(type,f,g,q)=>{const n=ctx.createBiquadFilter();n.type=type;n.frequency.value=f;if(g!=null)n.gain.value=g;if(q!=null)n.Q.value=q;return n};
-  const C=(th,r,a,rel,knee)=>{const c=ctx.createDynamicsCompressor();c.threshold.value=th;c.ratio.value=r;c.attack.value=a;c.release.value=rel;c.knee.value=knee;return c};
-  const G=v=>{const g=ctx.createGain();g.gain.value=v;return g};
-  const chain=(...ns)=>{for(const n of ns){cur.connect(n);cur=n}};
-  const W=(type,opts)=>{const n=new AudioWorkletNode(ctx,type,Object.assign({outputChannelCount:[1]},opts||{}));keep.push(n);return n};
-  const shaper=d=>{const s=ctx.createWaveShaper(),c=new Float32Array(2048),t=Math.tanh(d);for(let i=0;i<2048;i++){const x=i/1023.5-1;c[i]=Math.tanh(d*x)/t}s.curve=c;s.oversample='2x';return s};
-  const end=G(1);
-  if($('clean').checked&&wk)chain(W('vs-gate'));
-  if(fx!=='none'&&$('enh').checked)chain(B('highpass',85,null,.7),B('peaking',320,-3,1),B('lowshelf',160,2),B('peaking',3500,2.5,.8),B('highshelf',9500,2),B('peaking',6800,-2.5,2),C(-22,3.5,.003,.12,6),G(1.6));
-  const rev=(sec,pre,bright,wet)=>{const cv=ctx.createConvolver();cv.normalize=false;cv.buffer=makeIR(ctx,sec,pre,bright);const hp=B('highpass',200,null,.7);const w=G(wet);cur.connect(hp);hp.connect(cv);cv.connect(w);w.connect(end)};
-  if(fx==='none'||fx==='studio'){if(fx==='studio')chain(B('lowshelf',120,3*k),B('highshelf',11000,3*k),C(-26,2+2*k,.005,.15,8),G(1+.4*k));cur.connect(end)}
-  else if(fx==='warm'){const g=matchGains();
-    MB.forEach((f,i)=>{if(Math.abs(g[i])>.3)chain(B('peaking',f,g[i]*(.4+.6*k),4.3))});
-    chain(B('highpass',70,null,.7),B('peaking',6500,-3*k,3),C(-24,3+1.5*k,.01,.15,8),G(1.15),shaper(1.2+.6*k),G(1.5));cur.connect(end)}
-  else if(fx==='announcer'){chain(B('lowshelf',110,3+4*k),B('peaking',2600,2+2*k,.9),C(-30,4+3*k,.003,.1,6),G(1.7));cur.connect(end);rev(.5,.008,.25,.05+.08*k)}
-  else if(fx==='deep'||fx==='kid'){if(wk){const ps=W('vs-pitch');ps.parameters.get('semi').value=fx==='deep'?-(2+3*k):(3+5*k);chain(ps)}else toastOnce('هذا المتصفح ما يدعم تغيير طبقة الصوت');
-    if(fx==='deep')chain(B('lowshelf',140,2+2*k),B('highshelf',8000,-2*k));else chain(B('highpass',180,null,.7));cur.connect(end)}
-  else if(fx==='room'){cur.connect(end);rev(.8,.012,.35,.12+.3*k)}
-  else if(fx==='hall'){const d=G(.95-.15*k);cur.connect(d);d.connect(end);rev(2.8,.035,.25,.12+.38*k)}
-  else if(fx==='echo'){cur.connect(end);const dl=ctx.createDelay(2);dl.delayTime.value=.32;const fb=G(.2+.3*k),hp=B('highpass',350,null,.7),lp=B('lowpass',3200,null,.7),w=G(.2+.3*k);
-    cur.connect(dl);dl.connect(lp);lp.connect(hp);hp.connect(fb);fb.connect(dl);hp.connect(w);w.connect(end)}
-  else if(fx==='radio'||fx==='phone'){const ph=fx==='phone';chain(B('highpass',ph?380:450,null,.7),B('highpass',ph?380:450,null,.7),B('lowpass',ph?3100:3800,null,.7),B('lowpass',ph?3100:3800,null,.7),
-    B('peaking',ph?1400:1700,ph?3:4,1),G(1.4),shaper(ph?2+8*k:1+5*k),C(-24,4,.004,.1,6),G(ph?1:.9));cur.connect(end)}
-  else if(fx==='robot'){const dry=G(1-.6*k),rm=G(0),o=ctx.createOscillator();o.frequency.value=48;o.connect(rm.gain);o.start();keep.push(o);
-    const dl=ctx.createDelay(.1);dl.delayTime.value=.009;const fb=G(.45),w=G((.4+.6*k)*1.4);
-    cur.connect(dry);dry.connect(end);cur.connect(rm);rm.connect(dl);dl.connect(fb);fb.connect(dl);rm.connect(w);dl.connect(w);w.connect(end)}
-  else cur.connect(end);
-  const lim=C(-2,20,.001,.06,0);end.connect(lim);lim.connect(out);return inp;
+  const inp=ctx.createGain();
+  const comp=()=>{const c=ctx.createDynamicsCompressor();c.threshold.value=-26;c.ratio.value=4;c.attack.value=.005;c.release.value=.2;return c};
+  if(fx==='none'){inp.connect(out);return inp}
+  if(fx==='clean'){const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=90;
+    const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=11000;
+    const pk=ctx.createBiquadFilter();pk.type='peaking';pk.frequency.value=3200;pk.gain.value=3;pk.Q.value=.9;
+    const c=comp(),g=ctx.createGain();g.gain.value=1.5;inp.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(c);c.connect(g);g.connect(out);return inp}
+  if(fx==='echo'){const d=ctx.createDelay(2);d.delayTime.value=.28;const fb=ctx.createGain();fb.gain.value=.38;const w=ctx.createGain();w.gain.value=.45;
+    inp.connect(out);inp.connect(d);d.connect(fb);fb.connect(d);d.connect(w);w.connect(out);return inp}
+  if(fx==='hall'){const cv=ctx.createConvolver();cv.buffer=impulse(ctx,2.4,2.6);const w=ctx.createGain();w.gain.value=.4;const dr=ctx.createGain();dr.gain.value=.85;
+    inp.connect(dr);dr.connect(out);inp.connect(cv);cv.connect(w);w.connect(out);return inp}
+  if(fx==='robot'){const rm=ctx.createGain();rm.gain.value=0;const o=ctx.createOscillator();o.frequency.value=55;o.connect(rm.gain);o.start();keep.push(o);
+    const d=ctx.createDelay(.1);d.delayTime.value=.012;const fb=ctx.createGain();fb.gain.value=.5;const g=ctx.createGain();g.gain.value=1.6;
+    inp.connect(rm);rm.connect(d);d.connect(fb);fb.connect(d);rm.connect(g);d.connect(g);g.connect(out);return inp}
+  if(fx==='radio'||fx==='phone'){const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=fx==='radio'?500:300;
+    const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=fx==='radio'?3600:3400;
+    const ws=ctx.createWaveShaper();const k=fx==='radio'?30:8,cur=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cur[i]=(1+k)*x/(1+k*Math.abs(x))}ws.curve=cur;
+    const g=ctx.createGain();g.gain.value=fx==='radio'?.7:1;const c=comp();
+    inp.connect(hp);hp.connect(lp);lp.connect(ws);ws.connect(c);c.connect(g);g.connect(out);return inp}
+  inp.connect(out);return inp;
 }
-let toasted={};function toastOnce(m){if(toasted[m])return;toasted[m]=1;toast(m)}
 const vlen=c=>c.buf.duration*S.rate;
 const voiceLv=()=>+$('vVoice').value/100, sfxLv=()=>+$('vSfx').value/100, origLv=()=>+$('vOrig').value/100;
 function applyOrig(){
@@ -474,7 +398,7 @@ function updUI(){
     <button data-a="redo" data-id="${c.id}">أعِد</button><button data-a="del" data-id="${c.id}">احذف</button></li>`).join('');
   const sl=$('sfxList');
   sl.innerHTML=S.sfx.slice().sort((a,b)=>a.time-b.time).map(s=>`<li><span class="grow">${sfxName[s.type]} عند ${fmt1(s.time)}</span><button data-s="del" data-id="${s.id}">احذف</button></li>`).join('');
-  $('expA').disabled=!S.clips.length;$('tryFx').disabled=!S.clips.length;updTime();
+  $('expA').disabled=!S.clips.length;updTime();
 }
 $('clips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=S.clips.find(x=>x.id==b.dataset.id);if(!c)return;const a=b.dataset.a;
   if(a==='play')previewClip(c);
@@ -538,31 +462,22 @@ vid.addEventListener('playing',()=>{if(S.recording)stopLive()});
 
 /* ---------- effects + sfx UI ---------- */
 $('fx').innerHTML=FX.map(([k,n])=>`<button class="chip" data-fx="${k}" aria-pressed="${k===S.fx}">${n}</button>`).join('');
-$('fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.fx=b.dataset.fx;
-  if(S.fx==='warm'){matchGains();toast(S.mg.measured?'قست نبرة تسجيلاتك وقرّبتها من نبرة الصوت المرجعي':'سجّل جملة أول حتى أقيس نبرة صوتك وأقرّبها للمرجع بدقة')}for(const x of $('fx').children)x.setAttribute('aria-pressed',x===b);refreshLive();
-  if(S.clips.length&&vid.paused)tryFx()};
+$('fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.fx=b.dataset.fx;for(const x of $('fx').children)x.setAttribute('aria-pressed',x===b);refreshLive();
+  if(vid.paused&&S.clips.length)toast('شغّل الفيديو حتى تسمع المؤثر على صوتك')};
 $('speed').innerHTML=SPEEDS.map(r=>`<button class="chip" data-r="${r}" aria-pressed="${r===S.rate}">${r===1?'عادي':r+'×'}</button>`).join('');
 function setRate(r,quiet){const had=S.clips.length&&r!==S.rate;S.rate=r;vid.playbackRate=r;vid.defaultPlaybackRate=r;try{vid.preservesPitch=true}catch(e){}
   for(const x of $('speed').children)x.setAttribute('aria-pressed',+x.dataset.r===r);$('spd').querySelector('b').textContent=r===1?'عادي':r+'×';$('spdtag').textContent='السرعة '+r+'×';$('spdtag').classList.toggle('hide',r===1);updUI();draw();refreshLive();if(!S.exporting)$('expMsg').textContent=expHint();
   if(!quiet)toast(had?'تسجيلاتك سجلتها على سرعة ثانية، فممكن ما تمشي ويا الفيديو. رجّع السرعة القديمة أو أعِد تسجيلها':(r===1?'الفيديو رجع للسرعة العادية':'الفيديو صار أبطأ ('+r+'×)، والفيديو المحفوظ يطلع بنفس هالسرعة'))}
 $('speed').onclick=e=>{const b=e.target.closest('button');if(!b||S.recording||S.exporting)return;setRate(+b.dataset.r)};
 $('spd').onclick=()=>{if(S.recording){toast('وقّف التسجيل أول، وبعدين غيّر السرعة');return}if(S.exporting)return;const i=SPEEDS.indexOf(S.rate);setRate(SPEEDS[(i+1)%SPEEDS.length])};
-let tryNodes=[],tryT=null;
-function stopTry(){clearTimeout(tryT);for(const n of tryNodes){try{n.port&&n.port.postMessage(0)}catch(e){}try{n.stop&&n.stop()}catch(e){}try{n.disconnect()}catch(e){}}tryNodes=[];$('tryFx').textContent='جرّب المؤثر على آخر تسجيل'}
-async function tryFx(){const c=S.lastClip&&S.clips.includes(S.lastClip)?S.lastClip:S.clips[S.clips.length-1];if(!c)return;
-  const ctx=ensureCtx();await loadWk(ctx);stopTry();vid.pause();
-  const vb=ctx.createGain();vb.gain.value=voiceLv();vb.connect(ctx.destination);tryNodes.push(vb);
-  const ch=fxChain(ctx,vb,S.fx,tryNodes),src=ctx.createBufferSource();src.buffer=c.buf;src.connect(ch);src.start();tryNodes.push(src);
-  const len=Math.min(c.buf.duration,8);src.stop(ctx.currentTime+len+(S.fx==='hall'?2:.5));$('tryFx').textContent='وقّف التجربة';tryT=setTimeout(stopTry,(len+3)*1000)}
-$('tryFx').onclick=()=>{if(tryNodes.length)stopTry();else tryFx()};
-for(const id of['enh','clean'])$(id).onchange=()=>{refreshLive();if(tryNodes.length)tryFx()};
+
 $('sfx').innerHTML=SFX.map(([k,n,svg])=>`<button data-sfx="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${n}</button>`).join('');
 $('sfx').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ctx=ensureCtx(),type=b.dataset.sfx;
   const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=makeSfx(ctx,type);g.gain.value=sfxLv();src.connect(g);g.connect(ctx.destination);src.start();
   if(!S.dur){toast('اختار فيديو أول حتى ينضاف الصوت عليه');return}
   S.sfx.push({id:nid++,type,time:vid.currentTime});updUI();draw();toast(sfxName[type]+' انضاف عند '+fmt1(vid.currentTime))};
-for(const [r,o,suf] of [['vK','oK','%'],['vVoice','oVoice','%'],['vOrig','oOrig','%'],['vSfx','oSfx','%']]){
-  const f=()=>{$(o).textContent=$(r).value+suf};$(r).addEventListener('input',()=>{f();if(r==='vOrig')applyOrig();else refreshLive()});if(r==='vK')$(r).addEventListener('change',()=>{if(tryNodes.length)tryFx()});f()}
+for(const [r,o,suf] of [['vVoice','oVoice','%'],['vOrig','oOrig','%'],['vSfx','oSfx','%']]){
+  const f=()=>{$(o).textContent=$(r).value+suf};$(r).addEventListener('input',()=>{f();if(r==='vOrig')applyOrig();else refreshLive()});f()}
 $('duck').onchange=$('muteRec').onchange=applyOrig;
 
 /* ---------- export ---------- */
@@ -579,7 +494,7 @@ let cancelExp=null,pendingFile=null;
 $('expV').onclick=async()=>{
   if(S.exporting||S.recording||!S.dur)return;const mt=pickVidType();
   if(!mt||!HTMLCanvasElement.prototype.captureStream){toast('هذا المتصفح ما يكدر يصنع فيديو. جرّب كروم.');return}
-  const ctx=ensureCtx();S.exporting=true;vid.pause();stopLive();stopTry();await loadWk(ctx);
+  const ctx=ensureCtx();S.exporting=true;vid.pause();stopLive();
   const vw=vid.videoWidth||720,vh=vid.videoHeight||1280,sc=Math.min(1,1280/Math.max(vw,vh));
   const cv=document.createElement('canvas');cv.width=Math.round(vw*sc/2)*2;cv.height=Math.round(vh*sc/2)*2;const g=cv.getContext('2d');
   const dest=ctx.createMediaStreamDestination();S.master.connect(dest);
@@ -622,7 +537,7 @@ $('expA').onclick=async()=>{
     const sr=44100,withSfx=$('aSfx').checked;
     let end=0;for(const c of S.clips)end=Math.max(end,c.start/S.rate+c.buf.duration);
     if(withSfx)for(const s of S.sfx)end=Math.max(end,s.time/S.rate+1.3);
-    const len=Math.ceil((end+3)*sr),off=new OfflineAudioContext(1,len,sr);await loadWk(off);
+    const len=Math.ceil((end+3)*sr),off=new OfflineAudioContext(1,len,sr);
     schedule(off,off.destination,0,0,{sfx:withSfx});
     const buf=await off.startRendering(),d=buf.getChannelData(0);
     const enc=new lamejs.Mp3Encoder(1,sr,160),pcm=new Int16Array(d.length);
