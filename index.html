@@ -447,7 +447,7 @@ async function startRec(replaceId){
   try{S.mr=new MediaRecorder(S.stream,mt?{mimeType:mt}:undefined)}catch(e){S.stream=null;showMicPanel('other');return}recChunks=[];
   S.mr.onerror=()=>{toast('التسجيل وقف لخطأ بالمايك. اضغط سجّل مرة ثانية');S.stream=null;finishRec()};
   S.mr.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
-  S.mr.onstop=()=>{const blob=new Blob(recChunks,{type:S.mr.mimeType||'audio/webm'});addClip(blob,recStart,recReplace)};
+  S.mr.onstop=()=>{const blob=new Blob(recChunks,{type:S.mr.mimeType||'audio/webm'});if(!blob.size){toast('ما وصل صوت من المايك. سكّر التطبيقات اللي تستعمل المايك وجرّب مرة ثانية');return}addClip(blob,recStart,recReplace)};
   recStart=vid.currentTime;S.recording=true;stopLive();applyOrig();
   S.mr.start(250);vid.play().catch(()=>{});
   $('rec').classList.add('on');$('rec').textContent='خلّص';$('spd').disabled=true;$('recdot').classList.add('on');
@@ -553,6 +553,8 @@ $('expA').onclick=async()=>{
 };
 try{if('serviceWorker' in navigator&&!inClaude&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 window.__S=S;
+window.addEventListener('error',e=>toast('خطأ: '+(e.message||'غير معروف')));
+window.addEventListener('unhandledrejection',e=>toast('خطأ: '+((e.reason&&(e.reason.name||e.reason.message))||'غير معروف')));
 }
 </script>
 <script data-keep type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
