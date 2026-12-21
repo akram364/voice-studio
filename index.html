@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>استوديو صوتك</title>
 <meta name="claude:search" content="تطبيق ويب لتسجيل التعليق الصوتي على فيديو من الموبايل. تفتح فيديو، تبطّئه إذا تريد، تسجل صوتك فوقه وهو شغال، تضيف مؤثرات للصوت مثل الاستوديو والمذيع والقاعة والصدى والراديو، وتضيف أصوات قصيرة مثل ووش ودنگ، ثم تحفظ الفيديو النهائي أو صوتك بس. واجهة عربية بخلفية دافئة وزر تسجيل أحمر وخط زمني تحت الفيديو، مثل استوديو تعليق صوتي أو محرر فيديو بسيط.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e5383b">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
@@ -594,6 +599,7 @@ $('expA').onclick=async()=>{
   }catch(e){toast('صار خطأ بتجهيز الصوت.')}
   $('expA').disabled=false;$('expA').textContent='احفظ صوتك بس (MP3)';
 };
+try{if('serviceWorker' in navigator&&!inClaude&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 window.__S=S;
 }
 </script>
