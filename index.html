@@ -228,7 +228,7 @@ const vid=$('vid'),tl=$('tl');
 const S={rate:1,clips:[],sfx:[],fx:'studio',dur:0,ctx:null,master:null,vGain:null,live:[],recording:false,exporting:false,stream:null,mr:null};
 let nid=1;
 
-const FX=[['none','بدون'],['studio','استوديو'],['announcer','مذيع'],['deep','صوت عميق'],['room','غرفة'],['hall','قاعة'],['echo','صدى'],['radio','راديو'],['phone','تلفون'],['robot','روبوت'],['kid','صوت مضحك']];
+const FX=[['none','بدون'],['warm','دافي رنّان'],['studio','استوديو'],['announcer','مذيع'],['deep','صوت عميق'],['room','غرفة'],['hall','قاعة'],['echo','صدى'],['radio','راديو'],['phone','تلفون'],['robot','روبوت'],['kid','صوت مضحك']];
 const SPEEDS=[1,.75,.5,.25];
 const SFX=[
  ['whoosh','ووش','<path d="M3 14c5-6 13-6 20 0M6 19c4-3 9-3 14 0" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>'],
@@ -316,6 +316,30 @@ function makeIR(ctx,sec,pre,bright){
       const a=bright*(1-.85*u);lp+=a*(noise()-lp);d[i]+=lp*amp*.9}
     for(let i=0;i<n;i++)e2+=d[i]*d[i];const g=1/Math.sqrt(e2/ (sr*.25)+1e-9);for(let i=0;i<n;i++)d[i]*=g*.5}
   m.set(key,b);return b}
+/* tone match to the reference clip (measured third-octave curve, dB rel. 1 kHz band) */
+const MB=[80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500];
+const MREF=[-7.8,.6,5.9,2.8,.9,5.6,4.2,-1.1,1.7,0,-.1,-3.1,-2.5,-3.8,-2.4,-2.2,-7.2,-12.5,-16.5,-17.6,-20,-24.2,-29.4];
+/* fallback when no recording yet: typical phone-mic speech curve, so the gains equal ref minus typical */
+const MTYP=[-6,-2,3,4,4,4,3,2,1,1,0,-1,-2,-3,-4,-5,-6,-7,-9,-11,-13,-16,-20];
+function fftPow(re){const n=re.length,im=new Float64Array(n);
+  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const t=re[i];re[i]=re[j];re[j]=t}}
+  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const ur=re[i+k],ui=im[i+k],xr=re[i+k+len/2],xi=im[i+k+len/2],vr=xr*cr-xi*ci,vi=xr*ci+xi*cr;
+      re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}
+  const p=new Float64Array(n/2+1);for(let i=0;i<=n/2;i++)p[i]=re[i]*re[i]+im[i]*im[i];return p}
+function bandCurve(bufs){const N=4096,win=new Float64Array(N);for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/(N-1));
+  let acc=null,sr=48000,frames=0;
+  for(const b of bufs){sr=b.sampleRate;const d=b.getChannelData(0);let mx=0;const rms=[];
+    for(let i=0;i+N<=d.length;i+=N/2){let e=0;for(let j=0;j<N;j++)e+=d[i+j]*d[i+j];const r=Math.sqrt(e/N);rms.push(r);mx=Math.max(mx,r)}
+    let fi=0;for(let i=0;i+N<=d.length;i+=N/2,fi++){if(rms[fi]<mx*.03||frames>400)continue;const re=new Float64Array(N);for(let j=0;j<N;j++)re[j]=d[i+j]*win[j];
+      const p=fftPow(re);if(!acc)acc=new Float64Array(p.length);for(let j=0;j<p.length;j++)acc[j]+=p[j];frames++}}
+  if(!acc||frames<4)return null;
+  const hz=sr/N,band=f=>{let e=0;const lo=f/2**(1/6),hi=f*2**(1/6);for(let j=Math.ceil(lo/hz);j<hi/hz&&j<acc.length;j++)e+=acc[j];return e};
+  const e1=band(800)+band(1000)+band(1250);return MB.map(f=>10*Math.log10(band(f)/e1*3+1e-12))}
+function matchGains(){const key=S.clips.map(c=>c.id).join(',');if(S.mg&&S.mg.key===key)return S.mg.g;
+  const user=bandCurve(S.clips.map(c=>c.buf))||MTYP;let g=MB.map((f,i)=>MREF[i]-user[i]);
+  g=g.map((v,i)=>.25*(g[i-1]??v)+.5*v+.25*(g[i+1]??v));const at1k=g[MB.indexOf(1000)];g=g.map(v=>Math.max(-10,Math.min(9,v-at1k)));
+  S.mg={key,g,measured:user!==MTYP};return g}
 const fxK=()=>+$('vK').value/100;
 function fxChain(ctx,out,fx,keep=[]){
   const k=fxK(),wk=wkOK.get(ctx)===true,inp=ctx.createGain();let cur=inp;
@@ -330,6 +354,9 @@ function fxChain(ctx,out,fx,keep=[]){
   if(fx!=='none'&&$('enh').checked)chain(B('highpass',85,null,.7),B('peaking',320,-3,1),B('lowshelf',160,2),B('peaking',3500,2.5,.8),B('highshelf',9500,2),B('peaking',6800,-2.5,2),C(-22,3.5,.003,.12,6),G(1.6));
   const rev=(sec,pre,bright,wet)=>{const cv=ctx.createConvolver();cv.normalize=false;cv.buffer=makeIR(ctx,sec,pre,bright);const hp=B('highpass',200,null,.7);const w=G(wet);cur.connect(hp);hp.connect(cv);cv.connect(w);w.connect(end)};
   if(fx==='none'||fx==='studio'){if(fx==='studio')chain(B('lowshelf',120,3*k),B('highshelf',11000,3*k),C(-26,2+2*k,.005,.15,8),G(1+.4*k));cur.connect(end)}
+  else if(fx==='warm'){const g=matchGains();
+    MB.forEach((f,i)=>{if(Math.abs(g[i])>.3)chain(B('peaking',f,g[i]*(.4+.6*k),4.3))});
+    chain(B('highpass',70,null,.7),B('peaking',6500,-3*k,3),C(-24,3+1.5*k,.01,.15,8),G(1.15),shaper(1.2+.6*k),G(1.5));cur.connect(end)}
   else if(fx==='announcer'){chain(B('lowshelf',110,3+4*k),B('peaking',2600,2+2*k,.9),C(-30,4+3*k,.003,.1,6),G(1.7));cur.connect(end);rev(.5,.008,.25,.05+.08*k)}
   else if(fx==='deep'||fx==='kid'){if(wk){const ps=W('vs-pitch');ps.parameters.get('semi').value=fx==='deep'?-(2+3*k):(3+5*k);chain(ps)}else toastOnce('هذا المتصفح ما يدعم تغيير طبقة الصوت');
     if(fx==='deep')chain(B('lowshelf',140,2+2*k),B('highshelf',8000,-2*k));else chain(B('highpass',180,null,.7));cur.connect(end)}
@@ -511,7 +538,8 @@ vid.addEventListener('playing',()=>{if(S.recording)stopLive()});
 
 /* ---------- effects + sfx UI ---------- */
 $('fx').innerHTML=FX.map(([k,n])=>`<button class="chip" data-fx="${k}" aria-pressed="${k===S.fx}">${n}</button>`).join('');
-$('fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.fx=b.dataset.fx;for(const x of $('fx').children)x.setAttribute('aria-pressed',x===b);refreshLive();
+$('fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.fx=b.dataset.fx;
+  if(S.fx==='warm'){matchGains();toast(S.mg.measured?'قست نبرة تسجيلاتك وقرّبتها من نبرة الصوت المرجعي':'سجّل جملة أول حتى أقيس نبرة صوتك وأقرّبها للمرجع بدقة')}for(const x of $('fx').children)x.setAttribute('aria-pressed',x===b);refreshLive();
   if(S.clips.length&&vid.paused)tryFx()};
 $('speed').innerHTML=SPEEDS.map(r=>`<button class="chip" data-r="${r}" aria-pressed="${r===S.rate}">${r===1?'عادي':r+'×'}</button>`).join('');
 function setRate(r,quiet){const had=S.clips.length&&r!==S.rate;S.rate=r;vid.playbackRate=r;vid.defaultPlaybackRate=r;try{vid.preservesPitch=true}catch(e){}
