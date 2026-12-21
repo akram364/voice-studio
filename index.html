@@ -437,13 +437,15 @@ async function startRec(replaceId){
   if(!micOk){pendingStart=vid.currentTime;pendingReplace=replaceId;vid.pause();showMicPanel();return}
   pendingStart=vid.currentTime;pendingReplace=replaceId;
   vid.pause();
+  if(S.stream&&!S.stream.getAudioTracks().some(t=>t.readyState==='live'))S.stream=null;
   try{if(!S.stream)S.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
-  catch(e){micOk=false;setMicMode();const n=e&&e.name;showMicPanel(n==='NotAllowedError'||n==='SecurityError'?(window.isSecureContext===false?'insecure':'denied'):n==='NotFoundError'||n==='NotReadableError'?'none':'other');return}
+  catch(e){S.stream=null;const n=e&&e.name;showMicPanel(n==='NotAllowedError'||n==='SecurityError'?(window.isSecureContext===false?'insecure':'denied'):n==='NotFoundError'||n==='NotReadableError'?'none':'other');return}
   recReplace=replaceId;
   for(let i=3;i>0;i--){$('count').textContent=i;$('count').classList.add('on');await new Promise(r=>setTimeout(r,800))}
   $('count').classList.remove('on');
   const types=['audio/webm;codecs=opus','audio/webm','audio/mp4'];const mt=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
-  S.mr=new MediaRecorder(S.stream,mt?{mimeType:mt}:undefined);recChunks=[];
+  try{S.mr=new MediaRecorder(S.stream,mt?{mimeType:mt}:undefined)}catch(e){S.stream=null;showMicPanel('other');return}recChunks=[];
+  S.mr.onerror=()=>{toast('التسجيل وقف لخطأ بالمايك. اضغط سجّل مرة ثانية');S.stream=null;finishRec()};
   S.mr.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
   S.mr.onstop=()=>{const blob=new Blob(recChunks,{type:S.mr.mimeType||'audio/webm'});addClip(blob,recStart,recReplace)};
   recStart=vid.currentTime;S.recording=true;stopLive();applyOrig();
@@ -458,6 +460,7 @@ $('stop').onclick=finishRec;
 $('pause').onclick=()=>{if(!S.mr)return;if(S.mr.state==='recording'){S.mr.pause();vid.pause();$('pause').textContent='كمّل';$('recdot').classList.remove('on')}
   else if(S.mr.state==='paused'){S.mr.resume();vid.play().catch(()=>{});$('pause').textContent='وقفة';$('recdot').classList.add('on')}};
 vid.addEventListener('ended',()=>{if(S.recording)finishRec()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!S.recording&&S.stream){try{S.stream.getTracks().forEach(t=>t.stop())}catch(e){}S.stream=null}});
 vid.addEventListener('playing',()=>{if(S.recording)stopLive()});
 
 /* ---------- effects + sfx UI ---------- */
