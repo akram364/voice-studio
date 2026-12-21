@@ -91,6 +91,9 @@ video{max-height:48vh}
 @media(min-width:900px){video{max-height:60vh}}
 .transport{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px}
 .transport .rec{width:72px;height:72px;font-size:16px}
+.spd{width:72px;height:72px;border-radius:50%;line-height:1.15;font-size:13px;padding:4px;border:3px solid var(--rec)}
+.spd b{font:800 18px Rubik,sans-serif}
+.spdtag{position:absolute;top:12px;inset-inline-end:12px;background:#000a;color:#fff;border-radius:999px;padding:4px 12px;font:700 15px Rubik,sans-serif;direction:ltr}
 .transport .time{flex-basis:100%;text-align:center}
 .mixer{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px 14px}
 .mixer .row{margin:4px 0}
@@ -124,6 +127,7 @@ video{max-height:48vh}
       <video id="vid" class="hide" playsinline preload="auto"></video>
       <div class="count" id="count">3</div>
       <div class="recdot" id="recdot">● تسجيل</div>
+      <div class="spdtag hide" id="spdtag"></div>
     </div>
     <input type="file" id="fileV" accept="video/*" class="hide">
     <div class="tl">
@@ -132,6 +136,7 @@ video{max-height:48vh}
     <div class="transport">
       <button id="play" disabled>تشغيل</button>
       <button id="back" disabled>رجوع ٥ث</button>
+      <button id="spd" class="spd" disabled aria-label="سرعة الفيديو، اضغط حتى تبطّئه">السرعة<br><b>عادي</b></button>
       <button class="rec" id="rec" disabled>سجّل</button>
       <button id="pause" class="hide">وقفة</button>
       <button id="stop" class="hide">خلّص</button>
@@ -224,7 +229,7 @@ const S={rate:1,clips:[],sfx:[],fx:'studio',dur:0,ctx:null,master:null,vGain:nul
 let nid=1;
 
 const FX=[['none','بدون'],['studio','استوديو'],['announcer','مذيع'],['deep','صوت عميق'],['room','غرفة'],['hall','قاعة'],['echo','صدى'],['radio','راديو'],['phone','تلفون'],['robot','روبوت'],['kid','صوت مضحك']];
-const SPEEDS=[.5,.6,.7,.8,.9,1];
+const SPEEDS=[1,.75,.5,.25];
 const SFX=[
  ['whoosh','ووش','<path d="M3 14c5-6 13-6 20 0M6 19c4-3 9-3 14 0" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>'],
  ['ding','دنگ','<path d="M12 3a6 6 0 0 1 6 6v5l2 3H4l2-3V9a6 6 0 0 1 6-6z" fill="currentColor"/><circle cx="12" cy="21" r="2" fill="currentColor"/>'],
@@ -389,7 +394,7 @@ $('fileV').onchange=e=>{const f=e.target.files[0];if(!f)return;
   vid.src=URL.createObjectURL(f);S.name=(f.name||'video').replace(/\.[^.]+$/,'');
   $('empty').classList.add('hide');vid.classList.remove('hide');$('stage').classList.add('has');$('newV').classList.remove('hide');
   e.target.value='';};
-vid.addEventListener('loadedmetadata',()=>{S.dur=vid.duration||0;setRate(S.rate,true);for(const id of['play','back','rec','imp','expV'])$(id).disabled=false;updUI();draw()});
+vid.addEventListener('loadedmetadata',()=>{S.dur=vid.duration||0;setRate(S.rate,true);for(const id of['play','back','rec','imp','expV','spd'])$(id).disabled=false;updUI();draw()});
 vid.addEventListener('error',()=>toast('ما كدرت أفتح هذا الفيديو. جرّب فيديو mp4.'));
 $('play').onclick=()=>{ensureCtx();if(vid.paused){if(vid.ended)vid.currentTime=0;vid.play().catch(()=>{})}else vid.pause()};
 $('back').onclick=()=>{vid.currentTime=Math.max(0,vid.currentTime-5)};
@@ -471,7 +476,7 @@ $('mpApp').onclick=()=>save('استوديو_صوتك.html',new Blob([appHTML],{t
 $('mpRetry').onclick=()=>{$('micPanel').classList.add('hide');micOk=true;startRec(pendingReplace)};
 $('mpPhone').onclick=()=>{$('micPanel').classList.add('hide');$('fileCap').click()};
 function setMicMode(){const n=$('micNote');n.classList.toggle('hide',micOk);$('getApp').classList.toggle('hide',!inClaude);
-  $('recHint').textContent=micOk?'وقّف الفيديو وين تريد تبدي واضغط سجّل. بعد العد ٣ ٢ ١ الفيديو يشتغل، فاقرأ وإحچي. وقفة توقف الاثنين سوا.':'وقّف الفيديو وين تريد، واضغط سجّل.';
+  $('recHint').textContent=micOk?'إذا الفيديو يسبقك، اضغط زر السرعة يم سجّل حتى تبطّئه. بعدين وقّف الفيديو وين تريد واضغط سجّل. بعد العد ٣ ٢ ١ الفيديو يشتغل، فاقرأ وإحچي. وقفة توقف الاثنين سوا.':'وقّف الفيديو وين تريد، واضغط سجّل.';
   n.textContent=inClaude?'داخل تطبيق Claude المايك مقفول على الصفحات، حتى لو فتحت الرابط بكروم. اضغط سجّل حتى أشرحلك شلون تشغّله.':MSG[micWhy||'other']}
 setMicMode();
 let recChunks=[],recStart=0,recReplace=null;
@@ -492,11 +497,11 @@ async function startRec(replaceId){
   S.mr.onstop=()=>{const blob=new Blob(recChunks,{type:S.mr.mimeType||'audio/webm'});addClip(blob,recStart,recReplace)};
   recStart=vid.currentTime;S.recording=true;stopLive();applyOrig();
   S.mr.start(250);vid.play().catch(()=>{});
-  $('rec').classList.add('on');$('rec').textContent='خلّص';$('recdot').classList.add('on');
+  $('rec').classList.add('on');$('rec').textContent='خلّص';$('spd').disabled=true;$('recdot').classList.add('on');
   for(const id of['pause','stop'])$(id).classList.remove('hide');$('pause').textContent='وقفة';
 }
 function finishRec(){if(!S.recording)return;S.recording=false;try{S.mr.stop()}catch(e){}vid.pause();
-  $('rec').classList.remove('on');$('rec').textContent='سجّل';$('recdot').classList.remove('on');
+  $('rec').classList.remove('on');$('rec').textContent='سجّل';$('spd').disabled=!S.dur;$('recdot').classList.remove('on');
   for(const id of['pause','stop'])$(id).classList.add('hide');applyOrig();draw()}
 $('stop').onclick=finishRec;
 $('pause').onclick=()=>{if(!S.mr)return;if(S.mr.state==='recording'){S.mr.pause();vid.pause();$('pause').textContent='كمّل';$('recdot').classList.remove('on')}
@@ -510,9 +515,10 @@ $('fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.fx=b.datas
   if(S.clips.length&&vid.paused)tryFx()};
 $('speed').innerHTML=SPEEDS.map(r=>`<button class="chip" data-r="${r}" aria-pressed="${r===S.rate}">${r===1?'عادي':r+'×'}</button>`).join('');
 function setRate(r,quiet){const had=S.clips.length&&r!==S.rate;S.rate=r;vid.playbackRate=r;vid.defaultPlaybackRate=r;try{vid.preservesPitch=true}catch(e){}
-  for(const x of $('speed').children)x.setAttribute('aria-pressed',+x.dataset.r===r);updUI();draw();refreshLive();if(!S.exporting)$('expMsg').textContent=expHint();
+  for(const x of $('speed').children)x.setAttribute('aria-pressed',+x.dataset.r===r);$('spd').querySelector('b').textContent=r===1?'عادي':r+'×';$('spdtag').textContent='السرعة '+r+'×';$('spdtag').classList.toggle('hide',r===1);updUI();draw();refreshLive();if(!S.exporting)$('expMsg').textContent=expHint();
   if(!quiet)toast(had?'تسجيلاتك سجلتها على سرعة ثانية، فممكن ما تمشي ويا الفيديو. رجّع السرعة القديمة أو أعِد تسجيلها':(r===1?'الفيديو رجع للسرعة العادية':'الفيديو صار أبطأ ('+r+'×)، والفيديو المحفوظ يطلع بنفس هالسرعة'))}
 $('speed').onclick=e=>{const b=e.target.closest('button');if(!b||S.recording||S.exporting)return;setRate(+b.dataset.r)};
+$('spd').onclick=()=>{if(S.recording){toast('وقّف التسجيل أول، وبعدين غيّر السرعة');return}if(S.exporting)return;const i=SPEEDS.indexOf(S.rate);setRate(SPEEDS[(i+1)%SPEEDS.length])};
 let tryNodes=[],tryT=null;
 function stopTry(){clearTimeout(tryT);for(const n of tryNodes){try{n.port&&n.port.postMessage(0)}catch(e){}try{n.stop&&n.stop()}catch(e){}try{n.disconnect()}catch(e){}}tryNodes=[];$('tryFx').textContent='جرّب المؤثر على آخر تسجيل'}
 async function tryFx(){const c=S.lastClip&&S.clips.includes(S.lastClip)?S.lastClip:S.clips[S.clips.length-1];if(!c)return;
